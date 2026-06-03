@@ -8,7 +8,7 @@
 // @ts-check
 
 const SPECIAL_CHARACTERS = [
-  '\'', '"',
+  '\'', '"', "'",
   '<', '>',
   '{', '}',
   '\\[', '\\]',
@@ -18,6 +18,15 @@ const SPECIAL_CHARACTERS = [
   '\\',
   '\\s',
 ];
+// TODO:
+// * python single string
+// * argumentName=value
+// * distinguish func vs peripheral based on next arg
+//  * if arg is from capital - peripheral
+//  * else - func
+// * python variables with py/python in the front or in the end
+// * common python functions starting from mc_
+// * cleanup
 
 export default grammar({
   name: "resc",
@@ -46,13 +55,59 @@ export default grammar({
 
       $.using_statement,
       $.line_comment,
+      $.property,
     ),
+
+    property_sign: _ => ':',
+    property: $ => seq(
+      $.property_sign,
+      $.property_name,
+      optional($.property_sign),
+      optional($.property_content),
+    ),
+
+    number: $ => {
+      const decimal_digits = /[0-9]+/;
+      const signed_integer = seq(optional(choice("-", "+")), decimal_digits);
+      const decimal_exponent_part = seq(choice("e", "E"), signed_integer);
+
+      const decimal_integer_literal = choice(
+        "0",
+        seq(optional("0"), /[1-9]/, optional(decimal_digits))
+      );
+
+      const hex_digits = /[a-fA-F0-9]+/;
+      const hex_exponent_part = seq(choice("p", "P"), signed_integer);
+
+      const decimal_literal = choice(
+        seq(
+          decimal_integer_literal,
+          ".",
+          optional(decimal_digits),
+          optional(decimal_exponent_part)
+        ),
+        seq(".", decimal_digits, optional(decimal_exponent_part)),
+        seq(decimal_integer_literal, optional(decimal_exponent_part))
+      );
+
+      const hex_literal = seq(
+        choice("0x", "0X"),
+        hex_digits,
+        optional(seq(".", hex_digits)),
+        optional(hex_exponent_part)
+      );
+
+      return token(choice(decimal_literal, hex_literal));
+    },
+
+    property_name: _ => /[^:]*/,
+    property_content: $ => seq(/[^:]/, $.any),
 
     python_statement: $ => seq(
       field("keyword", $.python_keyword),
-      field("content", $.multistring)
+      field("content", choice($.string, $.multistring))
     ),
-    python_keyword: _ => "python",
+    python_keyword: _ => choice("python", "py"),
 
     peripheral: $ => prec(1, seq($.word, repeat(seq(".", $.word)))),
     using_statement: $ => seq($.using_keyword, $.peripheral),
@@ -87,7 +142,6 @@ export default grammar({
     multistring_quotes: _ => /"""/,
     multistring: $ => seq(
       $.multistring_quotes,
-      optional('\n'),
       field("content", $.multistring_content),
       $.multistring_quotes,
     ),
@@ -114,20 +168,24 @@ export default grammar({
     var_assignment: $ => seq(
       $._var_ref,
       $._var_sep,
-      field("value", $.var_value),
+      field("value", $.expression),
     ),
     var_name: _ => choice(/\w*/, "ORIGIN", "CWD"),
     // var_value: _ => /.*/,
-    var_value: $ => choice(
+    after_expansion: _ => /[^\s]*/,
+    expression: $ => choice(
+      $.number,
       $.string,
       $.uri,
       $.command_subst,
+      seq($.var_ref, optional($.after_expansion)),
+      $.boolean,
       // $.any,
     ),
-    uri: _ => seq('@', /.*/),
+    uri: _ => seq('@', /[^\s]*/),
     _var_sep: _ => /\??=/,
 
-    word: _ => prec.dynamic(0, token(seq(noneOf(...SPECIAL_CHARACTERS, '#', '.', /\s/), repeat(
+    word: _ => prec.dynamic(0, token(seq(noneOf(...SPECIAL_CHARACTERS, '#', '.', /\s/, ':'), repeat(
       noneOf(...SPECIAL_CHARACTERS, '#', '.', /\s/)
       // choice(
       //   noneOf('#', ...SPECIAL_CHARACTERS, '.'),
@@ -143,14 +201,11 @@ export default grammar({
     command: $ => prec.left(seq(
       $.command_name,
       repeat(choice(
-        $.uri,
         seq(/[a-z]/, $.word),
         $.command_peripheral,
-        $.var_ref,
         $.func_name,
-        $.command_subst,
-        $.string,
-        $.boolean,
+        $.expression,
+        $.multistring,
       ))
     )),
     command_peripheral: $ => seq(/[a-z]/, $.peripheral),
@@ -164,22 +219,27 @@ export default grammar({
       'False',
     ),
 
-    // seq(match, any_amount_of(sep, match), optional(sep))
-    command_name_part: $ => prec.left(choice(
-      seq($.word, repeat(seq(".", $.word))),
-      "logFile",
-      "showAnalyzer",
-      "mach",
+    static_var: _ => choice(
       "machine",
       "connector",
       "plugins",
       "EmulationManager",
       "sockets",
       "emulation",
+    ),
+
+    // seq(match, any_amount_of(sep, match), optional(sep))
+    command_name_part: $ => prec.left(choice(
+      seq($.word, repeat(seq(".", $.word))),
+      "logFile",
+      "showAnalyzer",
+      "mach",
       "using",
       "runMacro",
       "execute",
       "include",
+      "i",
+      $.static_var
     )),
     // command_name: $ => seq($._command_name, repeat(seq(".", $._command_name)), optional(".")),
     command_name: $ => $.command_name_part,
@@ -190,7 +250,12 @@ export default grammar({
       '`',
     ),
 
-    string: $ => seq('"', /[^"]*/, '"'),
+    string: $ => choice(
+      seq('"', field('content', $.string_content1), '"'),
+      seq("'", field('content', $.string_content2), "'"),
+    ),
+    string_content1: _ => /[^"]*/,
+    string_content2: _ => /[^']*/,
 
     line_comment: _ => token(prec(-10, /#.*/))
   }

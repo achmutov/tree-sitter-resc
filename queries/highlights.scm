@@ -1,9 +1,17 @@
 [
   (string)
   (multistring_quotes)
+  (multistring)
+  (after_expansion)
   (uri)
   ("`")
 ] @string
+
+(property_name) @tag
+(property_content) @comment.documentation
+(property_sign) @tag.delimiter
+
+(number) @number
 
 (func_name) @function
 
@@ -21,26 +29,22 @@
   "runMacro"
   "execute"
   "include"
+  "i"
+  "py"
   (python_keyword)
 ] @keyword
 
 [
- "machine"
- "emulation"
+ (static_var)
  "ORIGIN"
  "CWD"
  "global"
- "connector"
- "plugins"
- "EmulationManager"
  "sockets"
 ] @variable.builtin
 
 (command_subst) @embedded
 
-(multistring) @none
-
-[(command_name_part) (peripheral) (command_peripheral)] @property
+[(command_name_part) (peripheral) (command_peripheral)] @type
 
 (".") @punctuation.delimiter
 

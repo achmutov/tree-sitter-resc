@@ -136,7 +136,7 @@ export default grammar({
     set_statement: $ => seq(
       $.set_keyword,
       field("name", $.word),
-      choice($.string, seq(optional("\n"), $.multistring), $.uri),
+      field("args", choice($.string, seq(optional("\n"), $.multistring), $.uri)),
     ),
 
     multistring_quotes: _ => /"""/,
